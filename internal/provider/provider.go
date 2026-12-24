@@ -138,6 +138,7 @@ func (p *specifaiProvider) DataSources(_ context.Context) []func() datasource.Da
 		NewQuicksightTopicDataSource,
 		NewQuicksightAgentDataSource,
 		NewQuicksightSpaceDataSource,
+		NewQuicksightLimitsProfileDataSource,
 	}
 }
 
@@ -154,5 +155,7 @@ func (p *specifaiProvider) Resources(_ context.Context) []func() resource.Resour
 		NewQuicksightAgentPermissionResource,
 		NewQuicksightSpaceResource,
 		NewQuicksightSpacePermissionResource,
+		NewQuicksightLimitsProfileResource,
+		NewQuicksightLimitsProfileAssignmentResource,
 	}
 }
