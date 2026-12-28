@@ -1,8 +1,11 @@
 package provider
 
 import (
+	"context"
+	"errors"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestJsonToNormalizedDefinitionJson(t *testing.T) {
@@ -99,4 +102,142 @@ func TestJsonToNormalizedDefinitionJson(t *testing.T) {
 	if !reflect.DeepEqual(sheetNames, expectedNames) {
 		t.Errorf(`Mismatch sheets order, expected %v get %v`, expectedNames, sheetNames)
 	}
+}
+
+func TestMaybeStringValue_NonNil(t *testing.T) {
+	s := "hello"
+	result := MaybeStringValue(&s)
+	if result.IsNull() {
+		t.Error("expected non-null value")
+	}
+	if result.ValueString() != "hello" {
+		t.Errorf("expected 'hello', got %s", result.ValueString())
+	}
+}
+
+func TestMaybeStringValue_Nil(t *testing.T) {
+	result := MaybeStringValue(nil)
+	if !result.IsNull() {
+		t.Errorf("expected null value, got %s", result.ValueString())
+	}
+}
+
+func TestSafeStringCompare(t *testing.T) {
+	a := "apple"
+	b := "banana"
+
+	if SafeStringCompare(&a, &b) >= 0 {
+		t.Error("expected apple < banana")
+	}
+	if SafeStringCompare(&b, &a) <= 0 {
+		t.Error("expected banana > apple")
+	}
+	if SafeStringCompare(&a, &a) != 0 {
+		t.Error("expected equal strings to return 0")
+	}
+	if SafeStringCompare(nil, &b) >= 0 {
+		t.Error("expected nil < non-nil")
+	}
+	if SafeStringCompare(&a, nil) <= 0 {
+		t.Error("expected non-nil > nil")
+	}
+}
+
+func TestWaitForCondition_SucceedsImmediately(t *testing.T) {
+	calls := 0
+	err := WaitForCondition(context.Background(), 5*time.Second, func() (bool, error) {
+		calls++
+		return true, nil
+	})
+	if err != nil {
+		t.Errorf("expected no error, got %v", err)
+	}
+	if calls != 1 {
+		t.Errorf("expected 1 call, got %d", calls)
+	}
+}
+
+func TestWaitForCondition_ReturnsError(t *testing.T) {
+	sentinel := errors.New("something failed")
+	err := WaitForCondition(context.Background(), 5*time.Second, func() (bool, error) {
+		return false, sentinel
+	})
+	if !errors.Is(err, sentinel) {
+		t.Errorf("expected sentinel error, got %v", err)
+	}
+}
+
+func TestWaitForCondition_Timeout(t *testing.T) {
+	err := WaitForCondition(context.Background(), 10*time.Millisecond, func() (bool, error) {
+		return false, nil
+	})
+	var timeoutErr *TimeoutError
+	if !errors.As(err, &timeoutErr) {
+		t.Errorf("expected TimeoutError, got %v", err)
+	}
+}
+
+func TestNormalizeDefinition_SortsDataSetIdentifierDeclarations(t *testing.T) {
+	def := makeDefinitionWithDatasets("z-dataset", "a-dataset", "m-dataset")
+	NormalizeDefinition(&def)
+	ids := make([]string, len(def.DataSetIdentifierDeclarations))
+	for i, d := range def.DataSetIdentifierDeclarations {
+		ids[i] = *d.Identifier
+	}
+	expected := []string{"a-dataset", "m-dataset", "z-dataset"}
+	if !reflect.DeepEqual(ids, expected) {
+		t.Errorf("expected %v, got %v", expected, ids)
+	}
+}
+
+func TestNormalizeDefinition_SortsCalculatedFields_ByDatasetThenName(t *testing.T) {
+	def := makeDefinitionWithCalculatedFields(
+		[]string{"ds-b", "ds-a", "ds-a"},
+		[]string{"field-x", "field-z", "field-a"},
+	)
+	NormalizeDefinition(&def)
+	type pair struct{ ds, name string }
+	got := make([]pair, len(def.CalculatedFields))
+	for i, f := range def.CalculatedFields {
+		got[i] = pair{*f.DataSetIdentifier, *f.Name}
+	}
+	expected := []pair{{"ds-a", "field-a"}, {"ds-a", "field-z"}, {"ds-b", "field-x"}}
+	if !reflect.DeepEqual(got, expected) {
+		t.Errorf("expected %v, got %v", expected, got)
+	}
+}
+
+func TestNormalizeDefinition_SortsColumnConfigurations(t *testing.T) {
+	def := makeDefinitionWithColumnConfigs(
+		[]string{"ds-b", "ds-a", "ds-a"},
+		[]string{"col-x", "col-z", "col-a"},
+	)
+	NormalizeDefinition(&def)
+	type pair struct{ ds, col string }
+	got := make([]pair, len(def.ColumnConfigurations))
+	for i, c := range def.ColumnConfigurations {
+		got[i] = pair{*c.Column.DataSetIdentifier, *c.Column.ColumnName}
+	}
+	expected := []pair{{"ds-a", "col-a"}, {"ds-a", "col-z"}, {"ds-b", "col-x"}}
+	if !reflect.DeepEqual(got, expected) {
+		t.Errorf("expected %v, got %v", expected, got)
+	}
+}
+
+func TestNormalizeDefinition_SortsFilterGroups(t *testing.T) {
+	def := makeDefinitionWithFilterGroups("fg-z", "fg-a", "fg-m")
+	NormalizeDefinition(&def)
+	ids := make([]string, len(def.FilterGroups))
+	for i, fg := range def.FilterGroups {
+		ids[i] = *fg.FilterGroupId
+	}
+	expected := []string{"fg-a", "fg-m", "fg-z"}
+	if !reflect.DeepEqual(ids, expected) {
+		t.Errorf("expected %v, got %v", expected, ids)
+	}
+}
+
+func TestNormalizeDefinition_NilIsNoop(t *testing.T) {
+	// Should not panic
+	NormalizeDefinition(nil)
 }

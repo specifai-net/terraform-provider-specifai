@@ -66,11 +66,6 @@ var dashboardPublishOptions = &qstypes.DashboardPublishOptions{
 	SheetControlsOption: &qstypes.SheetControlsOption{
 		VisibilityState: qstypes.DashboardUIStateCollapsed,
 	},
-	VisualPublishOptions: &qstypes.DashboardVisualPublishOptions{
-		ExportHiddenFieldsOption: &qstypes.ExportHiddenFieldsOption{
-			AvailabilityStatus: qstypes.DashboardBehaviorDisabled,
-		},
-	},
 	SheetLayoutElementMaximizationOption: &qstypes.SheetLayoutElementMaximizationOption{
 		AvailabilityStatus: qstypes.DashboardBehaviorEnabled,
 	},
